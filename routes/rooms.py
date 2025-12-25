@@ -1,85 +1,53 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
+from sqlmodel import Session, select
+from database import get_session
+from models.rooms import Room, RoomCreate, RoomUpdate, Room
 from typing import List
-from models.rooms import RoomCreate, RoomUpdate, RoomInDB, RoomOut
 
 router = APIRouter(prefix="/rooms", tags=["Rooms"])
 
-rooms_db: list[RoomInDB] = []
-room_id_counter = 1
-
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
-def create_room(data: RoomCreate):
-    global room_id_counter
-
-    for room in rooms_db:
-        if room.room_number == data.room_number and room.floor == data.floor:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Room already exists on this floor"
-            )
-
-    new_room = RoomInDB(
-        id=room_id_counter,
-        **data.dict()
-    )
-
-    rooms_db.append(new_room)
-    room_id_counter += 1
-
-    return {
-        "message": "Room created successfully"
-    }
+def create_room(data: RoomCreate, session: Session = Depends(get_session)):
+    room = Room(**data.dict())
+    session.add(room)
+    session.commit()
+    return {"message": "Room created successfully"}
 
 
-@router.get("/", response_model=List[RoomOut])
-def get_all_rooms():
-    return rooms_db
+@router.get("/", response_model=List[Room])
+def get_all_rooms(session: Session = Depends(get_session)):
+    return session.exec(select(Room)).all()
 
 
-@router.get("/{room_id}", response_model=RoomOut)
-def get_room(room_id: int):
-    for room in rooms_db:
-        if room.id == room_id:
-            return room
-
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail="Room not found"
-    )
+@router.get("/{room_id}", response_model=Room)
+def get_room(room_id: int, session: Session = Depends(get_session)):
+    room = session.get(Room, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
+    return room
 
 
 @router.put("/{room_id}")
-def update_room(room_id: int, data: RoomUpdate):
-    for room in rooms_db:
-        if room.id == room_id:
-            if data.price_per_night is not None:
-                room.price_per_night = data.price_per_night
-            if data.area is not None:
-                room.area = data.area
-            if data.description is not None:
-                room.description = data.description
+def update_room(room_id: int, data: RoomUpdate, session: Session = Depends(get_session)):
+    room = session.get(Room, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
 
-            return {
-                "message": "Room updated successfully"
-            }
+    for key, value in data.dict(exclude_unset=True).items():
+        setattr(room, key, value)
 
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail="Room not found"
-    )
+    session.add(room)
+    session.commit()
+    return {"message": "Room updated successfully"}
 
 
 @router.delete("/{room_id}")
-def delete_room(room_id: int):
-    for index, room in enumerate(rooms_db):
-        if room.id == room_id:
-            rooms_db.pop(index)
-            return {
-                "message": "Room deleted successfully"
-            }
+def delete_room(room_id: int, session: Session = Depends(get_session)):
+    room = session.get(Room, room_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Room not found")
 
-    raise HTTPException(
-        status_code=status.HTTP_404_NOT_FOUND,
-        detail="Room not found"
-    )
+    session.delete(room)
+    session.commit()
+    return {"message": "Room deleted successfully"}

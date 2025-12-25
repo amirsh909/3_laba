@@ -1,5 +1,6 @@
-from pydantic import BaseModel, Field
+from sqlmodel import SQLModel, Field
 from enum import Enum
+from typing import Optional
 
 
 class UserRole(str, Enum):
@@ -7,12 +8,34 @@ class UserRole(str, Enum):
     admin = "admin"
 
 
-class UserRegister(BaseModel):
-    first_name: str = Field(..., example="Ivan")
-    last_name: str = Field(..., example="Ivanov")
-    phone: str = Field(..., example="+79998887766")
-    email: str = Field(..., example="ivan@example.com")
-    password: str = Field(..., example="strong_password")
+class User(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    first_name: str
+    last_name: str
+    phone: str
+    email: str = Field(index=True, unique=True)
+    password: str
+    role: UserRole
+
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "id": 1,
+                "first_name": "Ivan",
+                "last_name": "Ivanov",
+                "phone": "+79998887766",
+                "email": "ivan@example.com",
+                "role": "guest"
+            }
+        }
+
+
+class UserRegister(SQLModel):
+    first_name: str
+    last_name: str
+    phone: str
+    email: str
+    password: str
     role: UserRole = UserRole.guest
 
     class Config:
@@ -28,9 +51,9 @@ class UserRegister(BaseModel):
         }
 
 
-class UserLogin(BaseModel):
-    email: str = Field(..., example="ivan@example.com")
-    password: str = Field(..., example="strong_password")
+class UserLogin(SQLModel):
+    email: str
+    password: str
 
     class Config:
         json_schema_extra = {
@@ -41,32 +64,4 @@ class UserLogin(BaseModel):
         }
 
 
-class UserInDB(BaseModel):
-    id: int
-    first_name: str
-    last_name: str
-    phone: str
-    email: str
-    password: str
-    role: UserRole
 
-
-class UserOut(BaseModel):
-    id: int
-    first_name: str
-    last_name: str
-    phone: str
-    email: str
-    role: UserRole
-
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "id": 1,
-                "first_name": "Ivan",
-                "last_name": "Ivanov",
-                "phone": "+79998887766",
-                "email": "ivan@example.com",
-                "role": "guest"
-            }
-        }
